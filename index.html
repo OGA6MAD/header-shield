@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HeaderShield — HTTP Security Header Auditor</title>
+  <style>
+    :root {
+      --bg: #0b0f19; --card: #111827; --border: #1f2937;
+      --text: #f3f4f6; --muted: #9ca3af;
+      --accent: #3b82f6; --ok: #10b981; --warn: #f59e0b; --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: ui-sans-serif, system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 2rem 1rem; line-height: 1.5; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }
+    h1 { font-size: 1.5rem; display: flex; align-items: center; gap: 0.5rem; }
+    .badge { font-size: 0.75rem; background: rgba(59, 130, 246, 0.15); color: #60a5fa; padding: 0.2rem 0.6rem; border-radius: 999px; border: 1px solid rgba(59, 130, 246, 0.3); }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 0.25rem; }
+    .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+    @media (max-width: 850px) { .grid { grid-template-columns: 1fr; } }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+    textarea {
+      width: 100%; height: 240px; background: #070a11; color: #e5e7eb;
+      border: 1px solid var(--border); border-radius: 8px; padding: 0.85rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem;
+      resize: vertical; outline: none;
+    }
+    textarea:focus { border-color: var(--accent); }
+    .score-box { display: flex; align-items: center; justify-content: space-between; padding: 1rem; background: #070a11; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 1rem; }
+    .grade { font-size: 2.8rem; font-weight: 800; line-height: 1; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 1rem 0; }
+    button { padding: 0.55rem 1rem; border-radius: 8px; border: 1px solid transparent; font-weight: 600; font-size: 0.85rem; cursor: pointer; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: #1f2937; color: var(--text); border-color: #374151; }
+    .report { display: grid; gap: 0.55rem; }
+    .item { padding: 0.7rem 0.9rem; border-radius: 8px; font-size: 0.84rem; border-left: 4px solid; background: #0f172a; }
+    .item.ok { border-color: var(--ok); color: #a7f3d0; }
+    .item.warn { border-color: var(--warn); color: #fde68a; }
+    .item.danger { border-color: var(--danger); color: #fecaca; }
+    code { background: rgba(255,255,255,0.08); padding: 0.1rem 0.35rem; border-radius: 4px; font-family: ui-monospace, monospace; }
+    pre { background: #070a11; border: 1px solid var(--border); border-radius: 8px; padding: 0.85rem; overflow-x: auto; font-family: ui-monospace, monospace; font-size: 0.8rem; color: #cbd5e1; margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>🛡️ HeaderShield <span class="badge">Client-Side Security Auditor</span></h1>
+        <p class="subtitle">Paste raw HTTP response headers to grade security posture and generate ready-to-deploy Nginx hardening snippets.</p>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="panel-header">
+          <span>Raw HTTP Response Headers</span>
+          <button class="btn-secondary" style="padding:0.25rem 0.6rem;font-size:0.75rem;" onclick="loadSample()">Load Sample</button>
+        </div>
+        <textarea id="headerInput" placeholder="HTTP/1.1 200 OK&#10;Content-Type: text/html&#10;Strict-Transport-Security: max-age=31536000"></textarea>
+        <div class="actions">
+          <button class="btn-primary" onclick="auditHeaders()">Analyze Headers</button>
+          <button class="btn-secondary" onclick="clearAll()">Clear</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header"><span>Security Grade</span></div>
+        <div class="score-box">
+          <div>
+            <div style="font-size:0.85rem;color:var(--muted);">Overall Score</div>
+            <div id="scoreText" style="font-size:1.3rem;font-weight:700;">— / 100</div>
+          </div>
+          <div id="gradeBadge" class="grade" style="color:var(--muted);">-</div>
+        </div>
+        <div class="panel-header">
+          <span>Generated Nginx Fix Snippet</span>
+          <button class="btn-secondary" style="padding:0.2rem 0.55rem;font-size:0.72rem;" onclick="copyNginx()">Copy</button>
+        </div>
+        <pre id="nginxOut"># Run an analysis to generate fixes...</pre>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header"><span>Detailed Findings</span></div>
+      <div id="report" class="report">
+        <div class="item ok" style="border-color:var(--accent);color:#bfdbfe;">Paste your response headers above and click <strong>Analyze Headers</strong>.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CHECKS = [
+      { key: "strict-transport-security", name: "HSTS", weight: 20, fix: 'add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;' },
+      { key: "content-security-policy", name: "CSP", weight: 25, fix: "add_header Content-Security-Policy \"default-src 'self';\" always;" },
+      { key: "x-frame-options", name: "X-Frame-Options", weight: 15, fix: 'add_header X-Frame-Options "DENY" always;' },
+      { key: "x-content-type-options", name: "X-Content-Type-Options", weight: 15, fix: 'add_header X-Content-Type-Options "nosniff" always;' },
+      { key: "referrer-policy", name: "Referrer-Policy", weight: 10, fix: 'add_header Referrer-Policy "strict-origin-when-cross-origin" always;' },
+      { key: "permissions-policy", name: "Permissions-Policy", weight: 15, fix: 'add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;' }
+    ];
+
+    function parseHeaders(raw) {
+      const map = new Map();
+      raw.split(/\r?\n/).forEach(line => {
+        const idx = line.indexOf(":");
+        if (idx > 0) {
+          map.set(line.slice(0, idx).trim().toLowerCase(), line.slice(idx + 1).trim());
+        }
+      });
+      return map;
+    }
+
+    function auditHeaders() {
+      const raw = document.getElementById("headerInput").value.trim();
+      const report = document.getElementById("report");
+      const nginxOut = document.getElementById("nginxOut");
+      report.innerHTML = "";
+      if (!raw) return;
+
+      const headers = parseHeaders(raw);
+      let score = 0;
+      const fixes = [];
+
+      CHECKS.forEach(c => {
+        if (headers.has(c.key)) {
+          const val = headers.get(c.key).toLowerCase();
+          if (c.key === "content-security-policy" && val.includes("unsafe-inline")) {
+            score += Math.floor(c.weight * 0.5);
+            addFinding("warn", `<strong>${c.name}</strong> is present but allows <code>unsafe-inline</code>, weakening XSS protection.`);
+            fixes.push(c.fix);
+          } else {
+            score += c.weight;
+            addFinding("ok", `<strong>${c.name}</strong> is configured: <code>${escapeHtml(headers.get(c.key))}</code>`);
+          }
+        } else {
+          addFinding("danger", `Missing <strong>${c.name}</strong> (<code>${c.key}</code>).`);
+          fixes.push(c.fix);
+        }
+      });
+
+      if (headers.get("access-control-allow-origin") === "*" && headers.get("access-control-allow-credentials") === "true") {
+        score = Math.max(0, score - 20);
+        addFinding("danger", "Critical CORS misconfiguration: <code>Access-Control-Allow-Origin: *</code> combined with <code>Allow-Credentials: true</code>.");
+      }
+
+      if (headers.has("server") || headers.has("x-powered-by")) {
+        addFinding("warn", "Information leak: consider hiding <code>Server</code> or <code>X-Powered-By</code> headers.");
+        fixes.push("server_tokens off;");
+      }
+
+      const gradeEl = document.getElementById("gradeBadge");
+      const scoreEl = document.getElementById("scoreText");
+      scoreEl.textContent = `${score} / 100`;
+      const grade = score >= 95 ? ["A+", "#10b981"] : score >= 80 ? ["A", "#10b981"] : score >= 65 ? ["B", "#3b82f6"] : score >= 45 ? ["C", "#f59e0b"] : ["F", "#ef4444"];
+      gradeEl.textContent = grade[0];
+      gradeEl.style.color = grade[1];
+
+      nginxOut.textContent = fixes.length ? fixes.join("\n") : "# Excellent! All recommended headers are present.";
+    }
+
+    function addFinding(type, html) {
+      const div = document.createElement("div");
+      div.className = `item ${type}`;
+      div.innerHTML = html;
+      document.getElementById("report").appendChild(div);
+    }
+
+    function loadSample() {
+      document.getElementById("headerInput").value = [
+        "HTTP/1.1 200 OK",
+        "Server: nginx/1.24.0",
+        "X-Powered-By: Express",
+        "X-Content-Type-Options: nosniff",
+        "Content-Security-Policy: default-src 'self' 'unsafe-inline'",
+        "Access-Control-Allow-Origin: *",
+        "Access-Control-Allow-Credentials: true"
+      ].join("\n");
+      auditHeaders();
+    }
+
+    function copyNginx() {
+      navigator.clipboard.writeText(document.getElementById("nginxOut").textContent);
+    }
+
+    function clearAll() {
+      document.getElementById("headerInput").value = "";
+      document.getElementById("scoreText").textContent = "— / 100";
+      document.getElementById("gradeBadge").textContent = "-";
+      document.getElementById("nginxOut").textContent = "# Run an analysis to generate fixes...";
+      document.getElementById("report").innerHTML = "";
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+  </script>
+</body>
+</html>
